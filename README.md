@@ -55,3 +55,4 @@ echo "$BUILD_DIR"
 Независимый проект на базе [версии для macOS от duy12i1i7](https://github.com/duy12i1i7/canon-LBP2900-for-macOS/tree/12953b00c791ad115f3649c6e2efb7e58d413b3d) и [captdriver](https://github.com/mounaiban/captdriver). В этой версии исправлены передача номера задания, приём ответов USB по частям, распознавание общего имени Canon CAPT USB Device и выравнивание растра. Добавлены отдельная очередь, локализованный профиль PPD, сборка пакета и автономные тесты.
 
 [Авторы](AUTHORS) и сведения в исходных файлах. [GNU GPL v3](COPYING). Проект распространяется без гарантий и не связан с Canon.
+By GPT Astra 6.3 ultra
