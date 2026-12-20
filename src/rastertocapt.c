@@ -21,6 +21,7 @@
 #include "std.h"
 #include "printer.h"
 #include "paper.h"
+#include "a4-frame.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -111,7 +112,7 @@ static void free_buffers(void)
 static void compress_page_data(struct printer_state_s *state,
 		struct cached_page_s *page,
 		cups_raster_t *raster,
-		const struct cups_page_header2_s *header)
+		const struct cups_page_header2_s *header, const uint8_t *a4)
 {
 	const struct page_dims_s *dims = &page->dims;
 	const unsigned compsize = 2 * dims->line_size * dims->band_size;
@@ -165,7 +166,10 @@ static void compress_page_data(struct printer_state_s *state,
 		if (nlines + start >= dims->num_lines)
 			nlines = dims->num_lines - start;
 		for (iline = 0; iline < nlines; ++iline) {
-			if (iline + start < header->cupsHeight) {
+			if (a4) {
+                memcpy(linebuf, a4 + (size_t)(iline + start)*header->cupsBytesPerLine,
+                       header->cupsBytesPerLine);
+            } else if (iline + start < header->cupsHeight) {
 				if (cupsRasterReadPixels(raster, linebuf, header->cupsBytesPerLine)
 								!= header->cupsBytesPerLine) {
 					fprintf(stderr, "ERROR: CAPT: broken raster file\n");
@@ -263,12 +267,14 @@ static void do_print(int fd)
 
 			state->ipage += 1;
 
-			page_set_dims(&cached_page->dims, &header);
+			uint8_t *a4 = prepare_a4_frame(raster, &header);
+            page_set_dims(&cached_page->dims, &header);
 
 			ops->page_setup(state, &cached_page->dims,
 					header.cupsWidth, header.cupsHeight);
 
-			compress_page_data(state, cached_page, raster, &header);
+			compress_page_data(state, cached_page, raster, &header, a4);
+            free(a4);
 		}
 
 		if (! in_job) {

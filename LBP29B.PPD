@@ -4,7 +4,7 @@
 *% (C)2020 Moses Chong
 *% Modified for LBP2900B USB on 2026-12-20. GPL v3.
 *FormatVersion: "4.3"
-*FileVersion: "1.0.1"
+*FileVersion: "1.0.2"
 *LanguageVersion: English
 *LanguageEncoding: ISOLatin1
 *PCFileName: "LBP29B.PPD"
@@ -12,7 +12,7 @@
 *Manufacturer: "Canon"
 *ModelName: "Canon LBP2900B USB"
 *ShortNickName: "Canon LBP2900B USB"
-*NickName: "Canon LBP2900B USB, 1.0.1"
+*NickName: "Canon LBP2900B USB, 1.0.2"
 *PSVersion: "(3010.000) 0"
 *LanguageLevel: "3"
 *ColorDevice: False
@@ -24,7 +24,7 @@
 *cupsVersion: 2.3
 *cupsModelNumber: 0
 *cupsManualCopies: True
-*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1.0.1/rastertocapt"
+*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1.0.2/rastertocapt"
 *cupsLanguages: "en ru"
 *OpenUI *PageSize/Media Size: PickOne
 *OrderDependency: 10 AnySetup *PageSize
@@ -55,7 +55,9 @@
 *PageRegion EnvMonarch/Envelope Monarch: "<</PageSize[279 540]/ImagingBBox null>>setpagedevice"
 *CloseUI: *PageRegion
 *DefaultImageableArea: A4
-*ImageableArea A4/A4: "14.173229217529 14.173229217529 580.826782226562 827.826782226562"
+*% Capture complete A4 so cgpdftoraster cannot discard border strokes.
+*% The filter fits ink to the original 4722 x 6780 printable window.
+*ImageableArea A4/A4: "0 0 595 842"
 *ImageableArea A5/A5: "14.173229217529 14.173229217529 405.826782226562 580.826782226562"
 *ImageableArea B5/JIS B5: "14.173229217529 14.173229217529 501.826782226562 714.826782226562"
 *ImageableArea Executive/Executive: "14.173229217529 14.173229217529 507.826782226562 741.826782226562"

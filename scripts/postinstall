@@ -2,7 +2,7 @@
 set -eu
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export LC_ALL=C
-dir=/Library/Printers/LBP2900BNative/1.0.1
+dir=/Library/Printers/LBP2900BNative/1.0.2
 q=LBP2900B_USB
 ppd="$dir/LBP29B.PPD"
 [ "$3" = / ] || exit 1
@@ -10,6 +10,23 @@ ppd="$dir/LBP29B.PPD"
 /usr/bin/codesign --verify --strict "$dir/rastertocapt"
 /usr/bin/cupstestppd -q "$ppd"
 /usr/bin/lpstat -r >/dev/null
+# Update only the PPD of this driver. Preserve the existing URI,
+# sharing settings, default destination and queue state.
+if lpstat -p "$q" >/dev/null 2>&1; then
+    current="/etc/cups/ppd/$q.ppd"
+    if grep -Fq "$dir/rastertocapt" "$current"; then exit 0; fi
+    if ! grep -Eq '^\*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1\.0\.[01]/rastertocapt"$' "$current"; then
+        echo "Existing unrelated queue preserved." >&2
+        exit 1
+    fi
+    if [ -n "$(lpstat -o "$q")" ]; then
+        echo "Please wait for the queue to finish before upgrading." >&2
+        exit 1
+    fi
+    lpadmin -p "$q" -P "$ppd"
+    grep -Fq "$dir/rastertocapt" "$current"
+    exit 0
+fi
 # Bind only to a matching physical Canon. Reuse an existing Canon LBP2900
 # serial if available. No generic USB fallback or queue deletion.
 serial=$(lpstat -v Canon_LBP2900 2>/dev/null | sed -nE 's|^.*[/]Canon/LBP2900[?]serial=([A-Za-z0-9._-]+)$|\1|p')
@@ -21,19 +38,6 @@ fi
 if [ -z "$uri" ]; then
     echo "Connect a single Canon LBP2900B by USB and repeat installation." >&2
     exit 1
-fi
-if lpstat -p "$q" >/dev/null 2>&1; then
-    if grep -Fq "$dir/rastertocapt" "/etc/cups/ppd/$q.ppd" && [ "$(lpstat -v "$q" | awk '{print $NF}')" = "$uri" ]; then
-        exit 0
-    fi
-    # Only migrate a queue created by the previous local package, on the same USB device.
-    if ! grep -Fq '/Library/Printers/LBP2900BNative/1.0.0/rastertocapt' "/etc/cups/ppd/$q.ppd" || [ "$(lpstat -v "$q" | awk '{print $NF}')" != "$uri" ]; then
-        echo "Existing unrelated queue preserved." >&2
-        exit 1
-    fi
-    lpadmin -p "$q" -P "$ppd"
-    grep -Fq "$dir/rastertocapt" "/etc/cups/ppd/$q.ppd"
-    exit 0
 fi
 lpadmin -p "$q" -v "$uri" -P "$ppd" -D "Canon LBP2900B USB" -o printer-is-shared=false -o printer-error-policy=stop-printer -o PageSize=A4 -E
 lpstat -p "$q" >/dev/null

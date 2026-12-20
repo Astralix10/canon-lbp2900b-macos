@@ -95,6 +95,25 @@ def verify_pixels(raster, pages):
         dx, dy = struct.unpack_from(order + '2I', header, 276)
         pw, ph = struct.unpack_from(order + '2I', header, 352)
         check((dx, dy) == (600, 600), 'expected a 600 dpi input raster')
+        # The supplied A4.pdf has generous margins and must stay at
+        # 100%. Compare every dot inside the physical CAPT window.
+        if (width, height) == (4958, 7017):
+            check((stride, sent_h, sent_w, paper_h) == (592, 6780, 4722, 6780),
+                  'wrong CAPT window')
+            check(params[12] == media and params[19] == struct.unpack_from(order+'I',header,452)[0],
+                  'incorrect A4 media or toner')
+            check(len(bands)==97, 'wrong A4 band count')
+            result = b''.join(decode_band(b, stride, stride*70) for b in bands)
+            check(len(result)==stride*sent_h, 'bad decoded length')
+            for y in range(sent_h):
+                k = pos + (y+118)*line
+                row = int.from_bytes(raster[k:k+line], 'big')
+                content = (row >> (8*line-118-sent_w)) & ((1<<sent_w)-1)
+                expected = content << (8*stride-sent_w)
+                actual = int.from_bytes(result[y*stride:(y+1)*stride], 'big')
+                check(expected == actual, f'unexpected scale or shift at row {y}')
+            pos += line*height
+            continue
         full_page = abs(sent_w - pw*dx/72) < 10 and abs(paper_h - ph*dy/72) < 10
         image_area = paper_h == height and sent_w == width
         check(sent_h == height and (full_page or image_area), 'wrong page dimensions')

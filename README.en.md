@@ -1,16 +1,30 @@
 # Canon LBP2900B USB for macOS
 
-[Русский](README.md) | [Download v1.0.1](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.1) | [A4 test sheet](tests/A4.pdf)
+[Русский](README.md) | [Download driver 1.0.2 and Canon Print Manager 1.0](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2) | [A4 test sheet](tests/A4.pdf)
 
 Print over USB from an Apple Silicon Mac with a native arm64 CUPS filter. The driver works without Rosetta, the Canon LBP3000 package or an additional background service.
 
-**Tested on macOS 27.3** with a physical LBP2900B. A single A4 sheet printed at 600 dpi. Text, gray levels and corner marks were checked on paper. This unit identifies itself as LBP2900. The original LBP2900 model has not been tested separately.
+**Tested on macOS 27.3.** Driver 1.0.1 was tested with a physical LBP2900B. A single A4 sheet printed at 600 dpi. Text, gray levels and corner marks were checked on paper. This unit identifies itself as LBP2900. The original LBP2900 model has not been tested separately.
+
+## Canon Print Manager 1.0
+
+Install the USB driver first. For the optional companion app, download `Canon-Print-Manager-1.0-arm64.zip` from the [same release](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2), unzip it and move the app to Applications. Its interface is in Russian.
+
+Preview a PDF or image, adjust tone and layout, or open a sample sheet. To send a document from Word to the preview, enable the PDF menu item in the app settings. The app reads available CUPS job counts for the current user. It calculates coverage from black dots for documents opened in the app and uses an adjustable average for external jobs. Toner usage and remaining capacity are estimates. Configure cartridge yield and prices before relying on them.
+
+[App source, instructions and tests](CanonPrintManager/README.md)
+
+## A4 borders in 1.0.2
+
+Leave scaling at 100% and disable additional fitting. The driver keeps at least 1.35 mm of clearance inside the printable area. It may translate or shrink content near the edges, including scale-sensitive drawings. Physical borderless printing is unsupported. An upgrade from 1.0.1 preserves the local queue and USB address. Finish any pending jobs and reopen the print dialog after installing.
+
+All four borders were verified on 36 pages in simulation. The updated driver and companion app have yet to be verified on paper.
 
 ## Installation
 
 1. Connect the printer by USB, turn it on and load A4 paper.
-2. Download `LBP2900B-USB-1.0.1-arm64.pkg` and `SHA256SUMS` from the [release assets](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.1).
-3. Run `shasum -a 256 -c SHA256SUMS` in the download directory to check the file. The checksum verifies file integrity. The package has no Developer ID signature or Apple notarization. If macOS blocks it, [build locally](#build-and-test) and leave system protections enabled.
+2. Download `LBP2900B-USB-1.0.2-arm64.pkg`, the app ZIP and `SHA256SUMS.txt` from the [release assets](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2).
+3. Run `shasum -a 256 -c SHA256SUMS.txt` in the download directory to check both downloads. The checksum verifies file integrity. Both builds lack a Developer ID signature and Apple notarization. If macOS blocks it, [build locally](#build-and-test) and leave system protections enabled.
 4. Open the package and approve installation. Choose **Canon LBP2900B USB** in the print dialog. Print the [test sheet](tests/A4.pdf) at 100% scale and check that all four corner marks are visible and the ruler measures 100 mm.
 5. To make this queue the default, choose it under System Settings > Printers & Scanners > Default printer.
 
@@ -36,9 +50,9 @@ BUILD_DIR=$(./build.sh | tail -n 1)
 echo "$BUILD_DIR"
 ```
 
-The build produces a package in a fresh temporary directory. The 12 offline tests simulate CUPS side and back channels, compare the decoded Hi-SCoA data against the input raster, and check status handling, fragmented USB replies, invalid input and mismatched devices. They do not install the package or print physical pages.
+The build produces a package in a fresh temporary directory. The 13 offline tests simulate CUPS side and back channels, compare the decoded Hi-SCoA data against the input raster, and check status handling, fragmented USB replies, invalid input and mismatched devices. They do not install the package or print physical pages.
 
-To test an installed copy, run `./test.sh /Library/Printers/LBP2900BNative/1.0.1`.
+To test an installed copy, run `./test.sh /Library/Printers/LBP2900BNative/1.0.2`.
 
 ## Credits and license
 

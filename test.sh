@@ -20,4 +20,5 @@ python3 tests/simulate.py "$f" "$d/A4.raster" "$ppd" --mac-id --fragments
 for fault in wrong-serial bad-raster truncated-raster bad-reply short-status wrong-device; do
     python3 tests/simulate.py "$f" "$d/A4.raster" "$ppd" "--$fault"
 done
-echo "12 tests passed. Files in $d"
+python3 -B tests/frame.py "$f" "$d/A4.raster" "$ppd" "$d/frames.raster"
+echo "13 tests passed. Files in $d"
