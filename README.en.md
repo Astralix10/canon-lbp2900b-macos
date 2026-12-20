@@ -45,3 +45,4 @@ To test an installed copy, run `./test.sh /Library/Printers/LBP2900BNative/1.0.1
 Based on [duy12i1i7's macOS port](https://github.com/duy12i1i7/canon-LBP2900-for-macOS/tree/12953b00c791ad115f3649c6e2efb7e58d413b3d) of [captdriver](https://github.com/mounaiban/captdriver). This adaptation fixes job IDs, fragmented replies, generic Canon USB identification and raster alignment. It adds a separate queue, a localized PPD, installer scripts and an offline test harness.
 
 See [AUTHORS](AUTHORS), the source headers and [GNU GPL v3](COPYING). Provided without warranty. This community project is independent of Canon.
+By GPT Astra 6.3 ultra
