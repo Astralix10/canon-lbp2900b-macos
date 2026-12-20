@@ -11,27 +11,111 @@
 #define PATH "/printers/" DEST
 #define URI "ipp://localhost" PATH
 
-static int usb(void) {
+// Some LBP2900B units call themselves "Canon CAPT USB Device" in both
+// registry strings. The USB vendor/product pair identifies this model.
+// The serial stays in process and is never written to the journal.
+enum { CANON_VID=0x04a9, LBP2900_PID=0x2676 };
+
+static int registry_number(io_service_t dev, CFStringRef key) {
+    CFTypeRef value=IORegistryEntryCreateCFProperty(dev,key,kCFAllocatorDefault,0);
+    int number=0;
+    if (value) {
+        if (CFGetTypeID(value)==CFNumberGetTypeID())
+            CFNumberGetValue(value,kCFNumberIntType,&number);
+        CFRelease(value);
+    }
+    return number;
+}
+
+static void registry_text(io_service_t dev, CFStringRef key, char *out, size_t size) {
+    CFTypeRef value=IORegistryEntryCreateCFProperty(dev,key,kCFAllocatorDefault,0);
+    if (!value || CFGetTypeID(value)!=CFStringGetTypeID() ||
+        !CFStringGetCString(value,out,size,kCFStringEncodingUTF8)) out[0]=0;
+    if (value) CFRelease(value);
+}
+
+static int model_name(const char *text) {
+    if (!text) return 0;
+    if (!strncasecmp(text,"Canon ",6)) text+=6;
+    if (!strncasecmp(text,"LBP ",4)) text+=4;
+    else if (!strncasecmp(text,"LBP",3)) text+=3;
+    else return 0;
+    return !strcasecmp(text,"2900") || !strcasecmp(text,"2900B");
+}
+
+static int is_lbp2900(int vid,int pid,const char *name,const char *product) {
+    return vid==CANON_VID &&
+        (pid==LBP2900_PID || model_name(name) || model_name(product));
+}
+
+typedef struct {
+    char serial[256];
+    int candidates, matches;
+} USBTarget;
+
+// Parse only the two local USB forms used by the installer. Preserve leading
+// zeroes, reject empty and duplicate serial fields and match the whole model.
+static int parse_target(const char *uri, USBTarget *t) {
+    const char prefix[]="usb://Canon/";
+    *t=(USBTarget){0};
+    if (!uri || strncasecmp(uri,prefix,sizeof(prefix)-1)) return 0;
+    const char *path=uri+sizeof(prefix)-1;
+    size_t model=strcspn(path,"?");
+    if (!((model==7 && !strncasecmp(path,"LBP2900",7)) ||
+          (model==8 && !strncasecmp(path,"LBP2900B",8)))) return 0;
+    const char *part=path+model;
+    while (*part) {
+        ++part;
+        size_t length=strcspn(part,"&");
+        if (!strncasecmp(part,"serial=",7)) {
+            if (t->serial[0] || length<=7 || length-7>=sizeof(t->serial)) return 0;
+            memcpy(t->serial,part+7,length-7);
+            t->serial[length-7]=0;
+            if (strspn(t->serial,"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._-")!=length-7)
+                return 0;
+        }
+        part+=length;
+    }
+    return 1;
+}
+
+static void consider_device(USBTarget *t,int vid,int pid,const char *name,
+                            const char *product,const char *serial) {
+    if (!is_lbp2900(vid,pid,name,product)) return;
+    t->candidates++;
+    if (!t->serial[0] || (serial && !strcmp(t->serial,serial))) t->matches++;
+}
+
+static int usb_result(const USBTarget *t) {
+    if (t->matches==1) return 1;
+    if (t->matches>1) return 3;
+    return t->candidates ? 2 : 0;
+}
+
+static int usb(USBTarget *t) {
     io_iterator_t iter;
-    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &iter) != KERN_SUCCESS)
+    CFMutableDictionaryRef match=IOServiceMatching("IOUSBHostDevice");
+    if (!match || IOServiceGetMatchingServices(kIOMainPortDefault,match,&iter)!=KERN_SUCCESS)
         return -1;
     io_service_t dev;
-    int online = 0;
-    while ((dev = IOIteratorNext(iter))) {
-        io_name_t name = {0};
-        IORegistryEntryGetName(dev, name);
-        CFTypeRef product = IORegistryEntryCreateCFProperty(dev, CFSTR("USB Product Name"), kCFAllocatorDefault, 0);
-        CFTypeRef vendor = IORegistryEntryCreateCFProperty(dev, CFSTR("idVendor"), kCFAllocatorDefault, 0);
-        int vid=0;
-        if (vendor && CFGetTypeID(vendor)==CFNumberGetTypeID()) CFNumberGetValue(vendor, kCFNumberIntType, &vid);
-        if (vid==0x04a9 && (strcasestr(name,"LBP2900") || (product && CFGetTypeID(product)==CFStringGetTypeID() &&
-            CFStringFind(product, CFSTR("LBP2900"), kCFCompareCaseInsensitive).location != kCFNotFound))) online=1;
-        if (vendor) CFRelease(vendor);
-        if (product) CFRelease(product);
+    while ((dev=IOIteratorNext(iter))) {
+        int vid=registry_number(dev,CFSTR("idVendor"));
+        if (vid==CANON_VID) {
+            io_name_t name={0};
+            char product[256], serial[256];
+            IORegistryEntryGetName(dev,name);
+            int pid=registry_number(dev,CFSTR("idProduct"));
+            registry_text(dev,CFSTR("USB Product Name"),product,sizeof(product));
+            if (is_lbp2900(vid,pid,name,product)) {
+                registry_text(dev,CFSTR("USB Serial Number"),serial,sizeof(serial));
+                consider_device(t,vid,pid,name,product,serial);
+            }
+        }
         IOObjectRelease(dev);
     }
+    int result=IOIteratorIsValid(iter) ? usb_result(t) : -1;
     IOObjectRelease(iter);
-    return online;
+    return result;
 }
 
 static http_t *local(void) {
@@ -64,7 +148,9 @@ static int read_printer(http_t *h,CPMStatus *s) {
         s->accepting=ippGetBoolean(ippFindAttribute(r,"printer-is-accepting-jobs",IPP_TAG_BOOLEAN),0);
         const char *model=str(r,"printer-make-and-model");
         const char *device=str(r,"device-uri");
-        s->matches=strstr(model,"LBP2900B USB") && strstr(model,"1.0.2") && !strncasecmp(device,"usb://Canon/LBP2900",strlen("usb://Canon/LBP2900"));
+        USBTarget target;
+        s->matches=strstr(model,"LBP2900B USB") && strstr(model,"1.0.2") && parse_target(device,&target);
+        s->usb=s->matches ? usb(&target) : -1;
     }
     if(r) ippDelete(r);
     return ok;
@@ -73,7 +159,7 @@ static int read_printer(http_t *h,CPMStatus *s) {
 // Only metadata for the current user's local queue. No names, paths or document data.
 int cpm_history(CPMStatus *s, void *context, CPMAdd add) {
     *s=(CPMStatus){0};
-    s->usb=usb();
+    s->usb=-1;
     http_t *h=local();
     if(!h) return -1;
     if(!read_printer(h,s)) { httpClose(h); return -2; }
@@ -141,7 +227,7 @@ int cpm_submit(const uint8_t *pdf, size_t count, int copies, int eco, const char
     http_t *h=local();
     if(!h) return -1;
     CPMStatus s={0};
-    if(!read_printer(h,&s) || !s.matches || s.state==5 || !s.accepting || usb()!=1) { httpClose(h); return -2; }
+    if(!read_printer(h,&s) || !s.matches || s.state==5 || !s.accepting || s.usb!=1) { httpClose(h); return -2; }
     ipp_t *req=make_print_job(copies,eco,media);
     int id=-3;
     http_status_t state=cupsSendRequest(h,req,PATH,ippLength(req)+count);

@@ -17,6 +17,19 @@ extension Double {
     var mass:String { self > 0 && self < 0.001 ? "< 0,001 г" : fmt(3)+" г" }
     var rub:String { fmt()+" ₽" }
 }
+extension Calibration {
+    func consumption(_ usage: Usage) -> String {
+        if hasMass { return usage.weight.mass }
+        let percent = usage.units * 100 / yield
+        return percent > 0 && percent < 0.001 ? "< 0,001%" : percent.fmt(3)+"%"
+    }
+    var costNote: String {
+        if !priced { return "Укажите цены в «Картридже»" }
+        if refillPrice == 0 { return "Только бумага" }
+        if packPrice == 0 { return "Только картридж" }
+        return "Бумага и картридж"
+    }
+}
 extension Date {
     var stamp:String { formatted(.dateTime.locale(Locale(identifier:"ru_RU")).day().month(.abbreviated).hour().minute()) }
 }
@@ -65,7 +78,7 @@ struct ContentView:View {
                     Label("LBP2900B USB",systemImage:"printer.fill").font(.headline)
                     HStack(spacing:6) {
                         Circle().fill(m.info.usb==1 ? Color.green : Color.secondary).frame(width:7,height:7)
-                        Text(m.info.usb==1 ? "Подключён" : m.info.usb==0 ? "Нет подключения" : "Проверка USB")
+                        Text(m.info.connection)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(18)
@@ -95,6 +108,9 @@ struct ContentView:View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth:945,minHeight:646)
         .tint(Color.pine)
+        .onReceive(NotificationCenter.default.publisher(for: USBObserver.changed)) { _ in
+            m.usbChanged()
+        }
         .onChange(of:phase) { _,v in if v == .active { Task { await m.refresh() } } }
         .onChange(of:m.profile) { _,_ in m.schedule() }
         .alert(item:$m.notice) { n in

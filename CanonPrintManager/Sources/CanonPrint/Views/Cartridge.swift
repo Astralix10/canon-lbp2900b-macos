@@ -35,77 +35,12 @@ struct Cartridge:View {
     @State private var opened=false
     var body:some View {
         PageBody {
-            Panel {
-                HStack(spacing:24) {
-                    GaugeRing(level:m.book.left).frame(width:112,height:112)
-                    VStack(alignment:.leading,spacing:9) {
-                        Head("Остаток тонера")
-                        if let left=m.book.left {
-                            Text("Около "+(m.book.rate.grams*left/100).mass+(m.book.pagesLeft.map { "   ·   \($0) стр." } ?? ""))
-                                .font(.title2.weight(.semibold))
-                            if let date=m.book.predictedDate(now:Date()) {
-                                Text("Прогноз следующей заправки - "+date.formatted(date:.long,time:.omitted)).foregroundStyle(.secondary)
-                            } else { Text("Для прогноза даты нужен хотя бы день печати после отметки.").foregroundStyle(.secondary) }
-                        } else {
-                            Text("Введите объём заправки и ресурс, затем укажите текущий уровень. Если он неизвестен, начните учёт со следующей заправки.")
-                                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                        }
-                    }
-                    Spacer()
-                }
-            }
+            statusCard
             HStack(alignment:.top,spacing:16) {
-                Panel {
-                    Head("Калибровка")
-                    if !m.book.rate.calibrated {
-                        Label("Начальные значения даны для примера.",systemImage:"info.circle").foregroundStyle(.secondary)
-                    }
-                    NumberRow(name:"Полная заправка",value:$form.grams,unit:"г")
-                    NumberRow(name:"Ресурс при 5%",value:$form.yield,unit:"стр.")
-                    NumberRow(name:"Заполнение из других программ",value:$form.externalCoverage,unit:"%")
-                    NumberRow(name:"Снижение расхода в режиме экономии",value:$form.economyDiscount,unit:"%")
-                    Divider()
-                    Text("Для калибровки по факту умножьте число отпечатанных листов на среднее заполнение в процентах и разделите на 5. Полученное число укажите как ресурс одной полной заправки.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                }
-                Panel {
-                    Head("Стоимость")
-                    NumberRow(name:"Заправка",value:$form.refillPrice,unit:"₽")
-                    NumberRow(name:"Пачка бумаги",value:$form.packPrice,unit:"₽")
-                    NumberRow(name:"Листов в пачке",value:$form.packCount,unit:"шт.")
-                    Divider()
-                    if form.valid {
-                        LabeledContent("Страница при 5%",value:form.priced ? form.calculate(pages:1,coverage:5).total.rub : "Нет цен").font(.headline)
-                    }
-                    Text("Нулевая цена исключает статью из расчёта. Изменения пересчитают оценки в истории.").font(.caption).foregroundStyle(.secondary)
-                    if !form.valid { Text("Проверьте значения. Масса и ресурс должны быть положительными. Допустимая экономия от 0 до 95%.").foregroundStyle(.orange).font(.caption) }
-                    HStack {
-                        Button("Сохранить параметры") { save() }.disabled(!form.valid).buttonStyle(.borderedProminent)
-                        if saved && form==m.book.rate { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.pine) }
-                    }
-                }
+                calibrationCard
+                costCard
             }
-            Panel {
-                Head("Заправка и корректировка")
-                HStack {
-                    Text("Уровень").foregroundStyle(.secondary)
-                    Slider(value:$level,in:0...100,step:1).accessibilityLabel("Текущий уровень")
-                    Text(level.fmt(0)+"%").monospacedDigit().frame(width:50)
-                    Button("Указать остаток") { correction=true; confirm=true }.disabled(!form.valid)
-                    Button("Новая заправка") { correction=false; confirm=true }.disabled(!form.valid)
-                }
-                Text("Корректировка учитывает выбранный остаток с текущего момента. Новая заправка устанавливает 100%. История печати сохраняется.").font(.caption).foregroundStyle(.secondary)
-                ForEach(m.book.refills.reversed()) { r in
-                    Divider()
-                    HStack {
-                        Text(r.date.stamp).foregroundStyle(.secondary)
-                        Text(r.correction ? "Корректировка" : "Заправка")
-                        Spacer()
-                        Text(r.percent.fmt(0)+"%   ·   "+(r.percent*r.rate.grams/100).mass)
-                        if !r.correction && r.rate.refillPrice>0 { Text(r.rate.refillPrice.rub) }
-                    }
-                }
-            }
+            refillCard
         }
         .onAppear {
             if !opened { form=m.book.rate; level=m.book.left ?? 100; opened=true }
@@ -120,6 +55,117 @@ struct Cartridge:View {
             }
         } message: { Text("Будут сохранены текущие параметры картриджа и новая отметка в журнале.") }
     }
+    private var statusCard: some View {
+        Panel {
+            HStack(spacing:24) {
+                GaugeRing(level:m.book.left).frame(width:112,height:112)
+                VStack(alignment:.leading,spacing:9) {
+                    Head(m.book.rate.cartridge ?? "Остаток тонера")
+                    if let left=m.book.left {
+                        let mass = m.book.rate.hasMass ? "   ·   ≈ " + (m.book.rate.grams*left/100).mass : ""
+                        Text("≈ " + String(m.book.standardPagesLeft ?? 0) + " стр. при 5%" + mass)
+                            .font(.title2.weight(.semibold))
+                        if let pages = m.book.pagesLeft, pages != m.book.standardPagesLeft {
+                            Text("При текущем заполнении - около \(pages) стр.").foregroundStyle(.secondary)
+                        }
+                        if let date=m.book.predictedDate(now:Date()) {
+                            Text("Прогноз следующей заправки - "+date.formatted(date:.long,time:.omitted)).foregroundStyle(.secondary)
+                        } else { Text("Для прогноза даты нужен хотя бы день печати после отметки.").foregroundStyle(.secondary) }
+                    } else {
+                        Text("Выберите модель или задайте ресурс, затем укажите текущий уровень. Если он неизвестен, начните учёт со следующей заправки.")
+                            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private var calibrationCard: some View {
+        Panel {
+            Head("Калибровка")
+            Picker("Модель",selection:Binding(
+                get:{ form.cartridge ?? "" },
+                set:{ form.selectCartridge($0.isEmpty ? nil : $0) }
+            )) {
+                Text("Свои параметры").tag("")
+                Text(Calibration.cactus).tag(Calibration.cactus)
+            }
+            if form.cartridge == Calibration.cactus {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Чёрный  ·  С чипом  ·  8 000 страниц").font(.callout.weight(.medium))
+                    Text("Ресурс по данным Cactus. За основу расчёта принято 5% заполнения A4. Чип не передаёт показания в приложение.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    if form.yield != Calibration.cactusYield {
+                        Button("Вернуть ресурс 8 000 стр.") { form.yield = Calibration.cactusYield }.buttonStyle(.link)
+                    }
+                }
+            } else if !m.book.rate.calibrated {
+                Label("Начальные значения даны для примера.",systemImage:"info.circle").foregroundStyle(.secondary)
+            }
+            NumberRow(name:"Ресурс при 5%",value:$form.yield,unit:"стр.")
+            NumberRow(name:"Масса тонера",value:$form.grams,unit:"г")
+            Text(form.hasMass ? "Масса введена вручную. Указывайте вес порошка без корпуса картриджа." : "При массе 0 г расход показывается в процентах от ресурса.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            NumberRow(name:"Заполнение из других программ",value:$form.externalCoverage,unit:"%")
+            NumberRow(name:"Снижение расхода в режиме экономии",value:$form.economyDiscount,unit:"%")
+            Divider()
+            Text("Для калибровки по факту умножьте число отпечатанных листов на среднее заполнение в процентах и разделите на 5. Полученное число укажите как ресурс одной полной заправки.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+
+    private var costCard: some View {
+        Panel {
+            Head("Стоимость")
+            NumberRow(name:"Картридж или заправка",value:$form.refillPrice,unit:"₽")
+            NumberRow(name:"Пачка бумаги",value:$form.packPrice,unit:"₽")
+            NumberRow(name:"Листов в пачке",value:$form.packCount,unit:"шт.")
+            Divider()
+            if form.valid {
+                LabeledContent("Страница при 5%",value:form.priced ? form.calculate(pages:1,coverage:5).total.rub : "Нет цен").font(.headline)
+                Text(form.costNote).font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Нулевая цена исключает статью из расчёта. Изменения пересчитают оценки в истории.").font(.caption).foregroundStyle(.secondary)
+            if !form.valid { Text("Проверьте значения. Задайте положительный ресурс и массу от 0 до 5000 г. Допустимая экономия от 0 до 95%.").foregroundStyle(.orange).font(.caption) }
+            HStack {
+                Button("Сохранить параметры") { save() }.disabled(!form.valid).buttonStyle(.borderedProminent)
+                if saved && form==m.book.rate { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.pine) }
+            }
+        }
+    }
+
+    private var refillCard: some View {
+        Panel {
+            Head("Заправка и корректировка")
+            HStack {
+                Text("Уровень").foregroundStyle(.secondary)
+                Slider(value:$level,in:0...100,step:1).accessibilityLabel("Текущий уровень")
+                Text(level.fmt(0)+"%").monospacedDigit().frame(width:50)
+                Button("Указать остаток") { correction=true; confirm=true }.disabled(!form.valid)
+                Button("Новая заправка") { correction=false; confirm=true }.disabled(!form.valid)
+            }
+            Text("Корректировка учитывает выбранный остаток с текущего момента. Новая заправка устанавливает 100%. История печати сохраняется.").font(.caption).foregroundStyle(.secondary)
+            ForEach(Array(m.book.refills.reversed())) { r in
+                Divider()
+                HStack {
+                    Text(r.date.stamp).foregroundStyle(.secondary)
+                    Text(r.correction ? "Корректировка" : "Заправка")
+                    Spacer()
+                    Text(refillAmount(r))
+                    if !r.correction && r.rate.refillPrice>0 { Text(r.rate.refillPrice.rub) }
+                }
+            }
+        }
+    }
+
+    private func refillAmount(_ r: Refill) -> String {
+        let percent = r.percent.fmt(0)+"%"
+        guard r.rate.hasMass else { return percent }
+        let grams = r.percent * r.rate.grams / 100
+        return percent + "   ·   " + grams.mass
+    }
+
     func save() {
         guard form.valid else { return }
         form.calibrated=true
@@ -154,7 +200,7 @@ struct Preferences:View {
                 }
             }
             Panel {
-                Head("Canon Print Manager 1.0")
+                Head("Canon Print Manager 1.1")
                 Text("Независимое приложение для Canon LBP2900B USB. Драйвер 1.0.2 работает при 600 dpi. «Черновик» осветляет изображение, «Детально» усиливает полутона. Стандартный режим сохраняет исходный PDF A4 при нейтральных настройках.")
                 Text("Тонер оценивается по площади чёрного. Наличие USB и состояние очереди определяются отдельно. Фактический уровень в картридже приложение не измеряет.").foregroundStyle(.secondary)
             }

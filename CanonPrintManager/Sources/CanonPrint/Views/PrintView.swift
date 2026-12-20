@@ -45,7 +45,7 @@ struct PrintView:View {
                 Divider()
                 VStack(alignment:.leading,spacing:9) {
                     if !m.info.ready {
-                        Label(m.info.usb==0 ? "Подключите принтер по USB" : m.info.description,systemImage:"info.circle")
+                        Label(m.info.printHint,systemImage:"info.circle")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Button { m.confirmPrint() } label: {
@@ -134,11 +134,11 @@ struct PrintView:View {
                 Head("Расчёт на \(u.pages) л.")
                 LabeledContent("Среднее заполнение",value:proof.coverage.fmt()+"%")
                 LabeledContent("В пересчёте на 5%",value:u.units.fmt(1)+" стр.")
-                LabeledContent(m.book.rate.calibrated ? "Тонер" : "Тонер по примеру",value:"≈ "+u.weight.mass)
+                LabeledContent(m.book.rate.calibrated ? "Тонер" : "Тонер по примеру",value:"≈ "+m.book.rate.consumption(u))
                 if m.book.rate.refillPrice>0 { LabeledContent("Цена тонера",value:u.toner.rub) }
                 if m.book.rate.packPrice>0 { LabeledContent("Бумага",value:u.paper.rub) }
-                if m.book.rate.priced { LabeledContent("Итого по ценам",value:"≈ "+u.total.rub).font(.headline) }
-                if !m.book.rate.calibrated || !m.book.rate.priced {
+                if m.book.rate.priced { LabeledContent(m.book.rate.costNote,value:"≈ "+u.total.rub).font(.headline) }
+                if !m.book.rate.calibrated || m.book.rate.refillPrice == 0 || m.book.rate.packPrice == 0 {
                     Button("Указать данные картриджа и цены") { m.page = .supply }.buttonStyle(.link)
                 }
                 Text(m.profile.economy ? "Экономия выполняется в принтере. Поправка расхода - \(m.book.rate.economyDiscount.fmt())%." : "Оценка по чёрным точкам, без учёта потерь при прогреве.")

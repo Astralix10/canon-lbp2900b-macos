@@ -1,14 +1,20 @@
 # Canon LBP2900B USB for macOS
 
-[Русский](README.md) | [Download driver 1.0.2 and Canon Print Manager 1.0](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2) | [A4 test sheet](tests/A4.pdf)
+[Русский](README.md) | [Download driver 1.0.2 and Canon Print Manager 1.1](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.1.0) | [A4 test sheet](tests/A4.pdf)
 
 Print over USB from an Apple Silicon Mac with a native arm64 CUPS filter. The driver works without Rosetta, the Canon LBP3000 package or an additional background service.
 
-**Tested on macOS 27.3.** Driver 1.0.1 was tested with a physical LBP2900B. A single A4 sheet printed at 600 dpi. Text, gray levels and corner marks were checked on paper. This unit identifies itself as LBP2900. The original LBP2900 model has not been tested separately.
+**Tested on macOS 27.3.** Driver 1.0.1 was tested with a physical LBP2900B. A single A4 sheet printed at 600 dpi. Text, gray levels and corner marks were checked on paper. The print queue lists this model as LBP2900. Its USB name may be Canon CAPT USB Device. The original LBP2900 model has not been tested separately.
 
-## Canon Print Manager 1.0
+## Canon Print Manager 1.1
 
-Install the USB driver first. For the optional companion app, download `Canon-Print-Manager-1.0-arm64.zip` from the [same release](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2), unzip it and move the app to Applications. Its interface is in Russian.
+**Already running driver 1.0.2?** Quit Canon Print Manager and update the app only. Your queue, print history and settings stay in place.
+
+Version 1.1 recognizes the generic `Canon CAPT USB Device` name by USB vendor and product IDs. It checks the serial number when the queue specifies one and refreshes the status when devices connect or disconnect. Detection and print readiness were verified on a physical LBP2900B without submitting a job.
+
+The new [Cactus CS-Q2612X-MPSXL](https://cactus-russia.ru/catalog/item/2003528/) preset uses a rated yield of 8,000 pages. The app assumes 5% A4 coverage for its estimates. Enter 0 g to track usage as a percentage when the toner weight is unknown. The app estimates remaining toner from print history.
+
+For a new installation, install the USB driver first. For the optional companion app, download `Canon-Print-Manager-1.1-arm64.zip` from the [same release](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.1.0), unzip it and move the app to Applications. Its interface is in Russian.
 
 Preview a PDF or image, adjust tone and layout, or open a sample sheet. To send a document from Word to the preview, enable the PDF menu item in the app settings. The app reads available CUPS job counts for the current user. It calculates coverage from black dots for documents opened in the app and uses an adjustable average for external jobs. Toner usage and remaining capacity are estimates. Configure cartridge yield and prices before relying on them.
 
@@ -23,7 +29,7 @@ All four borders were verified on 36 pages in simulation. The updated driver and
 ## Installation
 
 1. Connect the printer by USB, turn it on and load A4 paper.
-2. Download `LBP2900B-USB-1.0.2-arm64.pkg`, the app ZIP and `SHA256SUMS.txt` from the [release assets](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.0.2).
+2. Download `LBP2900B-USB-1.0.2-arm64.pkg`, the app ZIP and `SHA256SUMS.txt` from the [release assets](https://github.com/Astralix10/canon-lbp2900b-macos/releases/tag/v1.1.0).
 3. Run `shasum -a 256 -c SHA256SUMS.txt` in the download directory to check both downloads. The checksum verifies file integrity. Both builds lack a Developer ID signature and Apple notarization. If macOS blocks it, [build locally](#build-and-test) and leave system protections enabled.
 4. Open the package and approve installation. Choose **Canon LBP2900B USB** in the print dialog. Print the [test sheet](tests/A4.pdf) at 100% scale and check that all four corner marks are visible and the ruler measures 100 mm.
 5. To make this queue the default, choose it under System Settings > Printers & Scanners > Default printer.

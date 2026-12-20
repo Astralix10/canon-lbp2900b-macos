@@ -12,6 +12,26 @@ public struct Spool {
     public var ready:Bool { result==0 && matches && state != 5 && accepting && usb==1 }
     public var pending:[Ticket] { jobs.filter(\.active) }
     public init() {}
+    public var connection: String {
+        if checked == nil { return "Проверка USB" }
+        switch usb {
+        case 0: return "USB не подключён"
+        case 1: return "USB подключён"
+        case 2: return "Номер USB не совпал"
+        case 3: return "Несколько принтеров"
+        default: return "USB не проверен"
+        }
+    }
+    public var printHint: String {
+        if checked == nil || result != 0 || !matches { return description }
+        switch usb {
+        case 0: return "Включите принтер и подключите кабель USB."
+        case 1: return description
+        case 2: return "Серийный номер не подтверждён. Проверьте, что подключён принтер этой очереди."
+        case 3: return "Подключите один LBP2900 или уточните очередь."
+        default: return "Не удалось проверить USB. Нажмите «Обновить»."
+        }
+    }
     public var description:String {
         if checked == nil { return "Проверка очереди" }
         if result == -2 { return "Очередь не найдена" }

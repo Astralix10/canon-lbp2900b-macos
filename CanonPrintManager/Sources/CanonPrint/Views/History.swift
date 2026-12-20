@@ -43,7 +43,7 @@ struct History:View {
                         Text((e.coverage==nil ? "≈ " : "")+(e.coverage ?? m.book.rate.externalCoverage).fmt()+"%")
                     }.buttonStyle(.link).help("Уточнить среднее заполнение")
                 }.width(min:80,ideal:100)
-                TableColumn("Тонер") { e in Text(m.book.usage(e).weight.mass) }.width(min:68,ideal:80)
+                TableColumn("Тонер") { e in Text(m.book.rate.consumption(m.book.usage(e))) }.width(min:68,ideal:80)
                 TableColumn("Затраты") { e in Text(m.book.rate.priced ? m.book.usage(e).total.rub : "Нет цен") }.width(min:64,ideal:78)
             }
             .clipShape(RoundedRectangle(cornerRadius:12))
@@ -120,8 +120,11 @@ struct Statistics: View {
             return Sample(date:interval.start,usage:u,label:fmt.string(from:interval.start))
         }
     }
+    private func title(_ measure:Measure)->String {
+        measure == .toner && !m.book.rate.hasMass ? "Тонер, %" : measure.rawValue
+    }
     private func y(_ p:Sample)->Double {
-        switch measure { case .sheets:return Double(p.usage.pages); case .toner:return p.usage.weight; case .cost:return p.usage.total }
+        switch measure { case .sheets:return Double(p.usage.pages); case .toner:return m.book.rate.hasMass ? p.usage.weight : p.usage.units*100/m.book.rate.yield; case .cost:return p.usage.total }
     }
     var body:some View {
         let data=points
@@ -136,17 +139,17 @@ struct Statistics: View {
             }
             HStack(spacing:14) {
                 Metric(title:"Отпечатано",value:"\(sum.pages) стр.",icon:"doc.on.doc",note:"За выбранный период")
-                Metric(title:"Тонер",value:"≈ "+sum.weight.mass,icon:"drop",note:m.book.rate.calibrated ? "По текущей калибровке" : "По примерным данным")
-                Metric(title:"Затраты",value:m.book.rate.priced ? sum.total.rub : "Нет цен",icon:"rublesign.circle",note:"Бумага и заправка")
+                Metric(title:"Тонер",value:"≈ "+m.book.rate.consumption(sum),icon:"drop",note:m.book.rate.calibrated ? "По текущей калибровке" : "По примерным данным")
+                Metric(title:"Затраты",value:m.book.rate.priced ? sum.total.rub : "Нет цен",icon:"rublesign.circle",note:m.book.rate.costNote)
             }
             Panel {
                 HStack {
                     Head("Печать за период")
                     Spacer()
-                    Picker("Показатель",selection:$measure) { ForEach(Measure.allCases) { x in Text(x.rawValue).tag(x) } }.labelsHidden().frame(width:146)
+                    Picker("Показатель",selection:$measure) { ForEach(Measure.allCases) { x in Text(title(x)).tag(x) } }.labelsHidden().frame(width:146)
                 }
                 Chart(data) { p in
-                    BarMark(x:.value("Дата",p.date,unit:period.part),y:.value(measure.rawValue,y(p)),width:.ratio(0.65))
+                    BarMark(x:.value("Дата",p.date,unit:period.part),y:.value(title(measure),y(p)),width:.ratio(0.65))
                         .cornerRadius(5).foregroundStyle(Color.pine.gradient)
                 }
                 .chartXSelection(value:$focus)
@@ -160,15 +163,15 @@ struct Statistics: View {
                 if let p=data.first(where:{Calendar.current.isDate($0.date,equalTo:focus ?? Date(),toGranularity:period.part)}) {
                     HStack {
                         Text(p.date.stamp)
-                        Spacer(); Text("\(p.usage.pages) стр."); Text(p.usage.weight.mass)
+                        Spacer(); Text("\(p.usage.pages) стр."); Text(m.book.rate.consumption(p.usage))
                         if m.book.rate.priced { Text(p.usage.total.rub) }
                     }.font(.callout).monospacedDigit()
                 }
             }
             if sum.pages>0 && m.book.rate.priced {
                 HStack {
-                    Text("Тонер - "+sum.toner.rub); Spacer()
-                    Text("Бумага - "+sum.paper.rub); Spacer()
+                    if m.book.rate.refillPrice>0 { Text("Тонер - "+sum.toner.rub); Spacer() }
+                    if m.book.rate.packPrice>0 { Text("Бумага - "+sum.paper.rub); Spacer() }
                     Text("За страницу - "+(sum.total/Double(sum.pages)).rub).fontWeight(.medium)
                 }
             } else {

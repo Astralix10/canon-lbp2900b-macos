@@ -2,6 +2,10 @@ import Foundation
 
 // All weights and money are modelled values. Rates are per A4 with 5% coverage.
 public struct Calibration: Codable, Equatable {
+    // Optional for compatibility with the 1.0 journal and its historical refills.
+    public static let cactus = "Cactus CS-Q2612X-MPSXL"
+    public static let cactusYield = 8000.0
+    public var cartridge: String?
     public var grams = 100.0
     public var yield = 2000.0
     public var refillPrice = 0.0
@@ -11,8 +15,17 @@ public struct Calibration: Codable, Equatable {
     public var economyDiscount = 0.0
     public var calibrated = false
     public init() {}
+    public mutating func selectCartridge(_ name: String?) {
+        cartridge = name
+        if name == Self.cactus {
+            yield = Self.cactusYield
+            // Do not turn initial sample data into a manufacturer specification.
+            if !calibrated { grams = 0 }
+        }
+    }
+    public var hasMass: Bool { grams > 0 }
     public var valid: Bool {
-        (0.1...5000).contains(grams) && (1...1_000_000).contains(yield) &&
+        (grams == 0 || (0.1...5000).contains(grams)) && (1...1_000_000).contains(yield) &&
         (0...1_000_000).contains(refillPrice) && (0...1_000_000).contains(packPrice) &&
         (1...100_000).contains(packCount) && (0...100).contains(externalCoverage) &&
         (0...95).contains(economyDiscount)
@@ -123,7 +136,10 @@ public struct Ledger: Codable {
     }
     public var left:Double? {
         guard let last=refills.last else { return nil }
-        return max(0, last.percent-current.weight/rate.grams*100)
+        return max(0, last.percent - current.units * 100 / rate.yield)
+    }
+    public var standardPagesLeft: Int? {
+        left.map { Int(floor($0 * rate.yield / 100)) }
     }
     public var pagesLeft:Int? {
         guard let left else { return nil }

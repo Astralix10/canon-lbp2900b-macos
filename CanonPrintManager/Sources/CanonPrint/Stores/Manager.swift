@@ -74,10 +74,27 @@ struct Notice:Identifiable {
         do { try storage.save(book) }
         catch { notice=Notice(title:"Не удалось записать журнал",detail:error.localizedDescription) }
     }
+    private let usbObserver = USBObserver()
+    private var pendingUSBRefresh: Task<Void, Never>?
+
+    func usbChanged() {
+        pendingUSBRefresh?.cancel()
+        pendingUSBRefresh = Task {
+            // Let the device publish its descriptors, coalescing hub changes.
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            await refresh()
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
+
     func run() async {
         while !Task.isCancelled {
             await refresh()
-            try? await Task.sleep(nanoseconds:info.pending.isEmpty ? 30_000_000_000 : 3_000_000_000)
+            let idle = info.pending.isEmpty && usbObserver != nil && info.usb >= 0
+            try? await Task.sleep(nanoseconds:idle ? 30_000_000_000 : 3_000_000_000)
         }
     }
     func refresh() async {

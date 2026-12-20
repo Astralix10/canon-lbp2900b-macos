@@ -22,8 +22,8 @@ struct Overview:View {
             hero
             HStack(spacing:14) {
                 Metric(title:"Отпечатано",value:"\(u.pages) стр.",icon:"doc.on.doc",note:"Завершено заданий - \(book.entries.count)")
-                Metric(title:"Расход тонера",value:"≈ "+u.weight.mass,icon:"drop",note:book.rate.calibrated ? "По вашей калибровке" : "По примерным данным")
-                Metric(title:"Затраты",value:book.rate.priced ? "≈ "+u.total.rub : "Нет цен",icon:"rublesign.circle",note:book.rate.priced ? "По указанным ценам" : "Укажите цены в «Картридже»")
+                Metric(title:"Расход тонера",value:"≈ "+book.rate.consumption(u),icon:"drop",note:book.rate.calibrated ? "По вашей калибровке" : "По примерным данным")
+                Metric(title:"Затраты",value:book.rate.priced ? "≈ "+u.total.rub : "Нет цен",icon:"rublesign.circle",note:book.rate.costNote)
             }
             HStack(alignment:.top,spacing:14) {
                 Panel {
@@ -35,9 +35,12 @@ struct Overview:View {
                     HStack(spacing:14) {
                         GaugeRing(level:book.left).frame(width:94,height:94)
                         VStack(alignment:.leading,spacing:6) {
-                            if let remain=book.pagesLeft {
-                                Text("Ещё около \(remain) стр.").font(.headline)
-                                Text("С последней отметки израсходовано около \(book.current.weight.mass).")
+                            if let name=book.rate.cartridge {
+                                Text(name).font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                            }
+                            if let remain=book.standardPagesLeft {
+                                Text("≈ \(remain) стр. при 5%").font(.headline)
+                                Text("С последней отметки израсходовано около \(book.rate.consumption(book.current)).")
                                     .font(.callout).foregroundStyle(.secondary)
                             } else {
                                 Text("Укажите остаток").font(.headline)
@@ -78,7 +81,7 @@ struct Overview:View {
             VStack(alignment:.leading,spacing:14) {
                 HStack(spacing:7) {
                     Circle().fill(m.info.ready ? Color.green : Color.orange).frame(width:8,height:8)
-                    Text(m.info.usb==0 ? "USB не подключён" : m.info.usb<0 ? "Проверка USB" : "USB подключён").fontWeight(.medium)
+                    Text(m.info.connection).fontWeight(.medium)
                     Text("·  "+m.info.description).foregroundStyle(.secondary)
                 }.font(.callout).lineLimit(1).minimumScaleFactor(0.85)
                 VStack(alignment:.leading,spacing:6) {
