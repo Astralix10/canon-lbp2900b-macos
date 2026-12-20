@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+[ "$3" = / ] && [ "$(uname -m)" = arm64 ] || exit 1
+# Do not install through a link in the new driver location.
+base=/Library/Printers/LBP2900BNative
+for d in "$base" "$base/1.0.1"; do
+    [ ! -L "$d" ] || exit 1
+    if [ -e "$d" ]; then
+        [ -d "$d" ] && [ "$(stat -f %u "$d")" = 0 ] || exit 1
+    fi
+done
+if [ -e "$base/1.0.1" ]; then
+    pkgutil --pkg-info local.lbp2900b.usb.arm64.v101 >/dev/null || exit 1
+fi
