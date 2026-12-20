@@ -97,6 +97,7 @@ static int usb(USBTarget *t) {
     CFMutableDictionaryRef match=IOServiceMatching("IOUSBHostDevice");
     if (!match || IOServiceGetMatchingServices(kIOMainPortDefault,match,&iter)!=KERN_SUCCESS)
         return -1;
+    if (iter == IO_OBJECT_NULL) return 0;
     io_service_t dev;
     while ((dev=IOIteratorNext(iter))) {
         int vid=registry_number(dev,CFSTR("idVendor"));
@@ -137,10 +138,24 @@ static const char *str(ipp_t *r, const char *name) {
     const char *v = ippGetString(ippFindAttribute(r,name,IPP_TAG_ZERO),0,NULL);
     return v ? v : "";
 }
+// Only standardized IPP reasons actually provided by this queue.
+static int reason_mask(const char *v) {
+    if (!v) return 0;
+    if (strstr(v,"media-empty") || strstr(v,"media-needed")) return 1;
+    if (strstr(v,"media-jam")) return 2;
+    if (strstr(v,"cover-open") || strstr(v,"door-open") || strstr(v,"interlock-open")) return 4;
+    if (strstr(v,"toner-empty") || strstr(v,"marker-supply-empty") ||
+        strstr(v,"marker-supply-missing") || strstr(v,"toner-missing")) return 8;
+    if (strstr(v,"toner-low") || strstr(v,"marker-supply-low")) return 16;
+    if (strstr(v,"offline") || strstr(v,"lost-connection") || strstr(v,"timed-out")) return 32;
+    if (strstr(v,"filter-failed") || strstr(v,"backend-failed")) return 64;
+    return 0;
+}
+
 static int read_printer(http_t *h,CPMStatus *s) {
-    const char *attrs[]={"printer-state","printer-is-accepting-jobs","printer-make-and-model","device-uri"};
+    const char *attrs[]={"printer-state","printer-is-accepting-jobs","printer-make-and-model","device-uri","printer-state-reasons","queued-job-count"};
     ipp_t *req=request(IPP_OP_GET_PRINTER_ATTRIBUTES);
-    ippAddStrings(req,IPP_TAG_OPERATION,IPP_TAG_KEYWORD,"requested-attributes",4,NULL,attrs);
+    ippAddStrings(req,IPP_TAG_OPERATION,IPP_TAG_KEYWORD,"requested-attributes",6,NULL,attrs);
     ipp_t *r=cupsDoRequest(h,req,PATH);
     int ok=success(r);
     if(ok) {
@@ -149,7 +164,13 @@ static int read_printer(http_t *h,CPMStatus *s) {
         const char *model=str(r,"printer-make-and-model");
         const char *device=str(r,"device-uri");
         USBTarget target;
-        s->matches=strstr(model,"LBP2900B USB") && strstr(model,"1.0.2") && parse_target(device,&target);
+        s->driver=strstr(model,"LBP2900B USB, 1.1.0") ? 110 :
+                  strstr(model,"LBP2900B USB, 1.0.2") ? 102 : 0;
+        s->matches=s->driver && parse_target(device,&target);
+        s->queued=ippGetInteger(ippFindAttribute(r,"queued-job-count",IPP_TAG_INTEGER),0);
+        ipp_attribute_t *reasons=ippFindAttribute(r,"printer-state-reasons",IPP_TAG_KEYWORD);
+        if (reasons) for (int i=0;i<ippGetCount(reasons);i++)
+            s->faults |= reason_mask(ippGetString(reasons,i,NULL));
         s->usb=s->matches ? usb(&target) : -1;
     }
     if(r) ippDelete(r);
@@ -216,6 +237,8 @@ static ipp_t *make_print_job(int copies,int eco,const char *media) {
     ippAddInteger(req,IPP_TAG_JOB,IPP_TAG_INTEGER,"copies",copies);
     ippAddString(req,IPP_TAG_JOB,IPP_TAG_KEYWORD,"media",NULL,"A4");
     ippAddString(req,IPP_TAG_JOB,IPP_TAG_KEYWORD,"MediaType",NULL,media);
+    // The app handles manual duplex as separate, confirmed passes.
+    ippAddString(req,IPP_TAG_JOB,IPP_TAG_KEYWORD,"captManualDuplex",NULL,"False");
     ippAddString(req,IPP_TAG_JOB,IPP_TAG_KEYWORD,"captTonerSave",NULL,eco?"True":"False");
     return req;
 }
@@ -227,7 +250,7 @@ int cpm_submit(const uint8_t *pdf, size_t count, int copies, int eco, const char
     http_t *h=local();
     if(!h) return -1;
     CPMStatus s={0};
-    if(!read_printer(h,&s) || !s.matches || s.state==5 || !s.accepting || s.usb!=1) { httpClose(h); return -2; }
+    if(!read_printer(h,&s) || !s.matches || s.state==5 || !s.accepting || s.usb!=1 || (s.faults & 15)) { httpClose(h); return -2; }
     ipp_t *req=make_print_job(copies,eco,media);
     int id=-3;
     http_status_t state=cupsSendRequest(h,req,PATH,ippLength(req)+count);

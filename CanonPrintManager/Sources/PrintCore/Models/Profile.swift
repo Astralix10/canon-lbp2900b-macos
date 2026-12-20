@@ -30,6 +30,28 @@ public struct Profile: Codable, Equatable, Identifiable {
     public var dx: Double = 0
     public var dy: Double = 0
     public var margin: Double = 0
+    // Optional keys preserve profiles written by Canon Print Manager 1.x.
+    public var layout: SheetLayout?
+    public var binding: BindingEdge?
+    public var coursework: Bool?
+    public var saving: Double?
+    public var cleanScan: Bool?
+    public var protectInk: Bool?
+    public var grid:SheetLayout { layout ?? .single }
+    public var edge:BindingEdge { grid == .booklet ? .short : binding ?? .off }
+    public var savings:Double { min(50,max(0,saving ?? 0)) }
+    public var advancedTone:Bool { savings>0 || cleanScan==true }
+    public var reference:Profile {
+        var p=self
+        p.saving=nil; p.cleanScan=nil; p.quality = .normal
+        p.density=100; p.brightness=0; p.contrast=0; p.economy=false
+        return p
+    }
+    public var safe:Profile {
+        var p=self
+        if coursework==true { p.dx=0; p.dy=0; p.scale=100; p.margin=0 }
+        return p
+    }
     public init() {}
     public static var presets: [Profile] {
         let base=Profile()
@@ -50,7 +72,7 @@ public struct Profile: Codable, Equatable, Identifiable {
         }
     }
     public var transformsTone: Bool {
-        quality != .normal || brightness != 0 || contrast != 0 || density != 100
+        advancedTone || quality != .normal || brightness != 0 || contrast != 0 || density != 100
     }
     public var transformsLayout: Bool { scale != 100 || margin != 0 || dx != 0 || dy != 0 }
 }

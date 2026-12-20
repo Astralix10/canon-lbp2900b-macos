@@ -37,11 +37,11 @@ struct History:View {
                 TableColumn("№") { e in Text(String(e.job.number)) }.width(min:36,ideal:42,max:60)
                 TableColumn("Дата") { e in Text(e.job.time.stamp) }.width(min:95,ideal:118)
                 TableColumn("Источник") { e in Text(e.label).lineLimit(1) }.width(min:115,ideal:154)
-                TableColumn("Листы") { e in Text(e.job.pages>0 ? String(e.job.pages) : "н/д") }.width(min:42,ideal:50,max:60)
+                TableColumn("Сторон") { e in Text(e.job.pages>0 ? String(e.job.pages) : "н/д") }.width(min:42,ideal:50,max:60)
                 TableColumn("Заполнение") { e in
                     Button { edit=e } label: {
                         Text((e.coverage==nil ? "≈ " : "")+(e.coverage ?? m.book.rate.externalCoverage).fmt()+"%")
-                    }.buttonStyle(.link).help("Уточнить среднее заполнение")
+                    }.buttonStyle(.link).help(e.method+" · Уточнить заполнение")
                 }.width(min:80,ideal:100)
                 TableColumn("Тонер") { e in Text(m.book.rate.consumption(m.book.usage(e))) }.width(min:68,ideal:80)
                 TableColumn("Затраты") { e in Text(m.book.rate.priced ? m.book.usage(e).total.rub : "Нет цен") }.width(min:64,ideal:78)
@@ -62,6 +62,7 @@ struct EditCoverage:View {
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             Head("Задание №\(entry.job.number)")
+            Text("Источник расчёта - "+entry.method).foregroundStyle(.secondary)
             NumberRow(name:"Среднее заполнение",value:$initial,unit:"%")
             Text("Значение от 0 до 100% на лист. Для пустого листа укажите 0.").foregroundStyle(.secondary)
             HStack {
@@ -124,7 +125,7 @@ struct Statistics: View {
         measure == .toner && !m.book.rate.hasMass ? "Тонер, %" : measure.rawValue
     }
     private func y(_ p:Sample)->Double {
-        switch measure { case .sheets:return Double(p.usage.pages); case .toner:return m.book.rate.hasMass ? p.usage.weight : p.usage.units*100/m.book.rate.yield; case .cost:return p.usage.total }
+        switch measure { case .sheets:return Double(p.usage.sheets); case .toner:return m.book.rate.hasMass ? p.usage.weight : p.usage.units*100/m.book.rate.yield; case .cost:return p.usage.total }
     }
     var body:some View {
         let data=points
@@ -168,6 +169,7 @@ struct Statistics: View {
                     }.font(.callout).monospacedDigit()
                 }
             }
+            Reports()
             if sum.pages>0 && m.book.rate.priced {
                 HStack {
                     if m.book.rate.refillPrice>0 { Text("Тонер - "+sum.toner.rub); Spacer() }

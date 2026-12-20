@@ -3,6 +3,14 @@
 #include <assert.h>
 #include <stdio.h>
 int main(void) {
+    assert(reason_mask("media-jam-error")==2);
+    assert(reason_mask("cover-open")==4);
+    assert(reason_mask("door-open-warning")==4);
+    assert(reason_mask("media-empty-warning")==1);
+    assert(reason_mask("marker-supply-empty")==8);
+    assert(reason_mask("offline-report")==32);
+    assert(reason_mask("toner-low-warning")==16);
+    assert(reason_mask("none")==0);
     USBTarget t;
     const char *generic="Canon CAPT USB Device";
     assert(!parse_target("usb://Canon/LBP29000?serial=DEMO",&t));

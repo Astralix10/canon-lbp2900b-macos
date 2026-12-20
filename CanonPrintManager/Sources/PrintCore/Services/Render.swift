@@ -10,17 +10,37 @@ public struct Leaf {
     public let dots: UInt64
     public let scale: Double
     public let inset: Double?
+    public let edges: Int
+    public let frame: Bool
+    public var edgeNames:String {
+        [(1,"слева"),(2,"сверху"),(4,"справа"),(8,"снизу")]
+            .compactMap { edges & $0.0 != 0 ? $0.1 : nil }.joined(separator:", ")
+    }
 }
 public struct Proof {
     public let pdf:Data
     public let pages:[Leaf]
     public let profile:Profile
+    public var original: [Leaf]? = nil
+    public var sides: [Side] = []
+    public var duplex:Bool { profile.edge != .off && pages.count>1 }
+    public var sheets:Int { duplex ? (pages.count+1)/2 : pages.count }
+    public var savingEstimate:Double? {
+        guard let original else { return nil }
+        let base=original.reduce(0.0){$0+$1.coverage}
+        guard base>0 else {return nil}
+        return (1-pages.reduce(0.0){$0+$1.coverage}/base)*100
+    }
     public var coverage:Double { pages.reduce(0){ $0+$1.coverage }/Double(max(1,pages.count)) }
 }
 
 public enum Render {
     static let a4=CGRect(x:0,y:0,width:595,height:842)
-    static let ppd="/Library/Printers/LBP2900BNative/1.0.2/LBP29B.PPD"
+    static var ppd: String {
+        let root = "/Library/Printers/LBP2900BNative/"
+        let latest = root+"1.1.0/LBP29B.PPD"
+        return FileManager.default.isReadableFile(atPath:latest) ? latest : root+"1.0.2/LBP29B.PPD"
+    }
     public static func read(_ url:URL) throws -> Data {
         guard url.isFileURL else { throw PMError.message("Откройте локальный файл.") }
         if url.pathExtension.lowercased()=="pdf" || url.pathExtension.isEmpty {
@@ -104,7 +124,10 @@ public enum Render {
                         bitmap.fill(CGRect(x:0,y:0,width:w,height:h))
                         bitmap.scaleBy(x:CGFloat(w)/a4.width,y:CGFloat(h)/a4.height)
                         draw(in:bitmap)
-                        cpm_map(bytes.assumingMemoryBound(to:UInt8.self),w*h,table)
+                        if p.advancedTone {
+                            cpm_tone(bytes.assumingMemoryBound(to:UInt8.self),w,h,table,Int32(p.savings.rounded()),
+                                     p.cleanScan == true ? 1 : 0, p.protectInk == false ? 0 : 1)
+                        } else { cpm_map(bytes.assumingMemoryBound(to:UInt8.self),w*h,table) }
                         guard let rendered=bitmap.makeImage() else { throw PMError.message("Не удалось обработать тона.") }
                         context.interpolationQuality = .none
                         context.draw(rendered,in:a4)
@@ -119,10 +142,30 @@ public enum Render {
     // Only the PDF-to-raster converter runs here. It cannot reach the printer backend.
     public static func proof(source:Data, profile:Profile, range:ClosedRange<Int>?=nil,
                              progress:@escaping (Int,Int)->Void={_,_ in}) throws -> Proof {
+        let n=try pageCount(source)
+        let selection=range ?? 1...n
+        guard selection.lowerBound>=1 && selection.upperBound<=n else { throw PMError.message("Страницы вне диапазона документа.") }
+        let plan=Imposition.sides(for:selection,profile:profile)
+        let change=profile.grid != .single || profile.edge == .short
+        let input=change ? try impose(source,plan:plan,layout:profile.grid) : source
+        let part=change ? nil : selection
+        let compare=profile.transformsTone
+        let count=plan.count
+        let reference=compare ? try rasterize(source:input,profile:profile.reference.safe,range:part) { i,_ in progress(i,count*2) } : nil
+        var output=try rasterize(source:input,profile:profile.safe,range:part) { i,_ in
+            progress(compare ? count+i : i,compare ? count*2 : count)
+        }
+        output.original=reference?.pages; output.sides=plan
+        guard output.pages.count==plan.count else { throw PMError.message("Неверное количество сторон.") }
+        return Proof(pdf:output.pdf,pages:output.pages,profile:profile,original:output.original,sides:plan)
+    }
+
+    private static func rasterize(source:Data,profile:Profile,range:ClosedRange<Int>?,
+                                  progress:(Int,Int)->Void) throws -> Proof {
         let (pdf,count)=try prepare(source,profile:profile,range:range)
         try Task.checkCancellation()
         guard FileManager.default.isReadableFile(atPath:ppd) else {
-            throw PMError.message("Для точного предпросмотра нужен установленный драйвер LBP2900B USB 1.0.2.")
+            throw PMError.message("Для точного предпросмотра нужен драйвер LBP2900B USB 1.1.0 или 1.0.2.")
         }
         let task=Process(), input=Pipe(), output=Pipe()
         task.executableURL=URL(fileURLWithPath:"/usr/sbin/cupsfilter")
@@ -168,7 +211,7 @@ public enum Render {
                 let coverage=100*Double(page.dots)/Double(page.width*page.height)
                 let inset=min(page.top,page.bottom,page.left,page.right)
                 result.append(Leaf(preview:dest as Data,coverage:coverage,dots:page.dots,scale:Double(page.scale)/100,
-                                   inset:page.dots==0 ? nil : Double(inset)*25.4/600))
+                                   inset:page.dots==0 ? nil : Double(inset)*25.4/600,edges:Int(page.edges),frame:page.frame != 0))
             }
             progress(n,count)
         }

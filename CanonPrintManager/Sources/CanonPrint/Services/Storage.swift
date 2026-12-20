@@ -9,7 +9,10 @@ struct Storage {
     func read() throws -> Ledger {
         guard FileManager.default.fileExists(atPath:url.path) else { return Ledger() }
         let book=try JSONDecoder().decode(Ledger.self,from:Data(contentsOf:url))
-        guard book.rate.valid, Set(book.entries.map(\.id)).count == book.entries.count else {
+        guard book.rate.valid, !book.profiles.isEmpty,
+              book.refills.allSatisfy({ (0...100).contains($0.percent) && $0.rate.valid }),
+              book.entries.allSatisfy({(0...1_000_000).contains($0.job.pages) && (0...100).contains($0.coverage ?? 0)}),
+              Set(book.entries.map(\.id)).count == book.entries.count else {
             throw PMError.message("В журнале некорректные данные.")
         }
         return book

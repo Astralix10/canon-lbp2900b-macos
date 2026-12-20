@@ -41,15 +41,18 @@ public struct Calibration: Codable, Equatable {
 public struct Usage: Equatable {
     public var pages=0
     public var units=0.0
+    public var sheets=0
     public var weight=0.0
     public var toner=0.0
     public var paper=0.0
     public var total: Double { toner+paper }
     public init(pages:Int=0,units:Double=0,weight:Double=0,toner:Double=0,paper:Double=0) {
-        self.pages=pages; self.units=units; self.weight=weight; self.toner=toner; self.paper=paper
+        self.pages=pages; self.sheets=pages; self.units=units; self.weight=weight; self.toner=toner; self.paper=paper
     }
     public static func + (_ l: Usage,_ r: Usage) -> Usage {
-        Usage(pages:l.pages+r.pages,units:l.units+r.units,weight:l.weight+r.weight,toner:l.toner+r.toner,paper:l.paper+r.paper)
+        var result=Usage(pages:l.pages+r.pages,units:l.units+r.units,weight:l.weight+r.weight,toner:l.toner+r.toner,paper:l.paper+r.paper)
+        result.sheets=l.sheets+r.sheets
+        return result
     }
 }
 public struct Refill: Codable, Identifiable {
@@ -63,6 +66,7 @@ public struct Refill: Codable, Identifiable {
     }
 }
 public struct Ticket: Identifiable, Codable, Equatable {
+    public var meter: MeterReport?
     public var number: Int
     public var created: Date
     public var time: Date
@@ -81,6 +85,7 @@ public struct Receipt: Codable {
     public let sent:Date
     public let coverage:Double
     public let eco:Bool
+    public var reversePass:Bool?
     public let expected:Int
     public let test:Bool
     public init(number:Int,sent:Date,coverage:Double,eco:Bool,expected:Int,test:Bool) {
@@ -92,16 +97,17 @@ public struct Entry: Identifiable, Codable {
     public var receipt:Receipt?
     public var manual:Double?
     public var id:String { job.id }
-    public var coverage:Double? { manual ?? receipt?.coverage }
-    public var eco:Bool { receipt?.eco ?? job.eco }
+    public var coverage:Double? { manual ?? job.meter?.coverage ?? receipt?.coverage }
+    public var eco:Bool { job.meter?.eco ?? receipt?.eco ?? job.eco }
     public var label:String {
         if let receipt { return receipt.test ? "Пробный лист" : "Canon Print Manager" }
-        return "Системная печать"
+        return job.meter == nil ? "Системная печать" : "Драйвер USB"
     }
 }
 
 public struct Ledger: Codable {
     public var rate=Calibration()
+    public var paper: PaperStock?
     public var refills=[Refill]()
     public var entries=[Entry]()
     public var receipts=[Receipt]()
@@ -112,9 +118,15 @@ public struct Ledger: Codable {
     @discardableResult public mutating func importJobs(_ tickets:[Ticket]) -> Bool {
         var changed=false
         var lookup=Dictionary(uniqueKeysWithValues:entries.enumerated().map {($0.element.id,$0.offset)})
-        for job in tickets where job.completed {
+        for var job in tickets where job.completed {
             let r=receipts.last { $0.number==job.number && abs($0.sent.timeIntervalSince(job.created))<180 }
             if let i=lookup[job.id] {
+                // Keep imported measurements after a cache slot has been reused.
+                if job.meter == nil, let saved=entries[i].job.meter,
+                   job.pages==0 || job.pages==saved.pages {
+                    job.meter=saved
+                    if job.pages==0 { job.pages=saved.pages }
+                }
                 if entries[i].job != job { entries[i].job=job; changed=true }
                 if entries[i].receipt==nil, let r { entries[i].receipt=r; changed=true }
             } else {
@@ -127,7 +139,9 @@ public struct Ledger: Codable {
         return changed
     }
     public func usage(_ e:Entry) -> Usage {
-        rate.calculate(pages:e.job.pages,coverage:e.coverage,economy:e.eco)
+        var u = rate.calculate(pages:e.job.pages,coverage:e.coverage,economy:e.eco)
+        if e.receipt?.reversePass == true { u.paper=0; u.sheets=0 }
+        return u
     }
     public var all:Usage { entries.reduce(Usage()){ $0 + usage($1) } }
     public var current:Usage {
@@ -139,7 +153,7 @@ public struct Ledger: Codable {
         return max(0, last.percent - current.units * 100 / rate.yield)
     }
     public var standardPagesLeft: Int? {
-        left.map { Int(floor($0 * rate.yield / 100)) }
+        left.map { Int(floor($0 * rate.yield / 100 + 1e-8)) }
     }
     public var pagesLeft:Int? {
         guard let left else { return nil }

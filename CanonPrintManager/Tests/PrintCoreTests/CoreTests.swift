@@ -117,6 +117,8 @@ final class CoreTests:XCTestCase {
             XCTAssertEqual(page.scale,99)
             XCTAssertGreaterThan(try XCTUnwrap(page.inset),1.35)
         }
+        XCTAssertTrue(proof.pages.allSatisfy{ $0.frame && $0.edges != 0 })
+        print("actual frames",proof.pages.filter{$0.frame}.count,"edges",proof.pages.filter{$0.edges != 0}.count)
         print("verified 36 pages, mean %",proof.coverage,"black dots",proof.pages.reduce(0){$0+$1.dots})
     }
 }

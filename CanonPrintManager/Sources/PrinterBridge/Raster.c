@@ -85,6 +85,32 @@ static uint8_t *prepare_a4_frame(cups_raster_t *raster, cups_page_header2_t *h, 
     if (!out) { free(input); return NULL; }
     if (y1 > y0) {
         unsigned w = x1-x0, high = y1-y0;
+        unsigned dx=(width-OUT_W)/2, dy=(height-OUT_H)/2;
+        p->edges=(x0<dx+INSET ? 1:0) | (y0<dy+INSET ? 2:0) |
+                 (x1>dx+OUT_W-INSET ? 4:0) | (y1>dy+OUT_H-INSET ? 8:0);
+        // Long, opposed horizontal and vertical rules near the sheet edges.
+        // Count actual pixels, including one-dot lines. No OCR or document text.
+        if (w>width*6/10 && high>height*7/10) {
+            unsigned cols[4970]={0}, mask=0;
+            for (unsigned y=y0; y<y1; ++y) {
+                const uint8_t *r=input+(size_t)y*pitch;
+                unsigned count=0;
+                for (unsigned b=x0/8;b<(x1+7)/8;b++) {
+                    unsigned bits=r[b];
+                    count+=__builtin_popcount(bits);
+                    if (b*8>width/5 && b*8+8<width*4/5) continue;
+                    while (bits) {
+                        ++cols[b*8+7-__builtin_ctz(bits)];
+                        bits &= bits-1;
+                    }
+                }
+                if (count>width*6/10) mask|=(y<height/5 ? 2 : y>height*4/5 ? 8 : 0);
+            }
+            for (unsigned x=x0;x<x1;x++) {
+                if (cols[x]>height*6/10) mask|=(x<width/5 ? 1 : x>width*4/5 ? 4 : 0);
+            }
+            p->frame=mask==15;
+        }
         unsigned scale = UNITY;
         if (w > SAFE_W || high > SAFE_H) {
             scale = smaller(FIT_FRAME, smaller(SAFE_W * UNITY / w, SAFE_H * UNITY / high));
@@ -116,6 +142,42 @@ static uint8_t *prepare_a4_frame(cups_raster_t *raster, cups_page_header2_t *h, 
     }
     free(input);
     return out;
+}
+
+// Preserve dark strokes by comparing two sides of each dot at 600 dpi.
+ // A rolling copy of the preceding rows keeps neighbours independent of scan order.
+void cpm_tone(uint8_t *pixels, size_t w, size_t h, const uint8_t *table,
+              int economy, int cleanup, int preserve) {
+    if (!pixels || !w || !h || w>5100 || h>8400) return;
+    if (economy<0) economy=0;
+    if (economy>50) economy=50;
+    uint8_t curve[256];
+    for (int i=0;i<256;i++) {
+        int gray=table[i];
+        if (cleanup && gray>165) {
+            gray+= (gray-165)*3/8;
+            if (gray>=237) gray=255;
+        }
+        curve[i]=(uint8_t)gray;
+    }
+    uint8_t prior[9][5100];
+    for (size_t y=0;y<h;y++) {
+        uint8_t *dst=pixels+y*w;
+        uint8_t *row=prior[y%9];
+        memcpy(row,dst,w);
+        const uint8_t *above=prior[(y>=8 ? y-8 : 0)%9];
+        const uint8_t *below=(y+8<h ? pixels+(y+8)*w : row);
+        for (size_t x=0;x<w;x++) {
+            int v=row[x], out=curve[v];
+            if (economy) {
+                int protect = preserve && v<120 &&
+                    (row[x>=8 ? x-8 : x]-v>72 || row[x+8<w ? x+8 : x]-v>72 ||
+                     above[x]-v>72 || below[x]-v>72);
+                if (!protect) out+=((255-out)*economy+50)/100;
+            }
+            dst[x]=(uint8_t)out;
+        }
+    }
 }
 
 void cpm_map(uint8_t *pixels, size_t count, const uint8_t *table) {

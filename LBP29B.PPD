@@ -4,7 +4,7 @@
 *% (C)2020 Moses Chong
 *% Modified for LBP2900B USB on 2026-12-20. GPL v3.
 *FormatVersion: "4.3"
-*FileVersion: "1.0.2"
+*FileVersion: "1.1.0"
 *LanguageVersion: English
 *LanguageEncoding: ISOLatin1
 *PCFileName: "LBP29B.PPD"
@@ -12,7 +12,7 @@
 *Manufacturer: "Canon"
 *ModelName: "Canon LBP2900B USB"
 *ShortNickName: "Canon LBP2900B USB"
-*NickName: "Canon LBP2900B USB, 1.0.2"
+*NickName: "Canon LBP2900B USB, 1.1.0"
 *PSVersion: "(3010.000) 0"
 *LanguageLevel: "3"
 *ColorDevice: False
@@ -24,7 +24,7 @@
 *cupsVersion: 2.3
 *cupsModelNumber: 0
 *cupsManualCopies: True
-*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1.0.2/rastertocapt"
+*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1.1.0/rastertocapt"
 *cupsLanguages: "en ru"
 *OpenUI *PageSize/Media Size: PickOne
 *OrderDependency: 10 AnySetup *PageSize

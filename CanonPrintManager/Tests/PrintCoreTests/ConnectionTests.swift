@@ -24,6 +24,27 @@ final class ConnectionTests: XCTestCase {
         XCTAssertFalse(info.ready)
     }
 
+    func testCompletedJobFromInstalledFilter() throws {
+        guard let input=ProcessInfo.processInfo.environment["CPM_TEST_METER_JOB"],
+              let number=Int(input),number>0 else {throw XCTSkip("No completed system job requested")}
+        let queue=Spool.read()
+        let job=try XCTUnwrap(queue.jobs.last{$0.number==number && $0.completed})
+        let report=try XCTUnwrap(job.meter)
+        XCTAssertEqual(report.pages,job.pages)
+        XCTAssertEqual(queue.driver,110)
+        XCTAssertTrue(queue.matches)
+        var old=job
+        old.meter=nil
+        var book=Ledger()
+        XCTAssertTrue(book.importJobs([old]))
+        XCTAssertTrue(book.importJobs([job]))
+        XCTAssertFalse(book.importJobs([job]))
+        XCTAssertEqual(book.entries.count,1)
+        XCTAssertEqual(book.entries[0].method,"Растр USB")
+        XCTAssertEqual(book.entries[0].coverage,report.coverage)
+        print("Verified local CUPS filter record and idempotent import")
+    }
+
     func testAttachedDeviceOnlyWhenRequested() throws {
         guard ProcessInfo.processInfo.environment["CPM_TEST_CONNECTED"] == "1" else {
             throw XCTSkip("No hardware check requested")

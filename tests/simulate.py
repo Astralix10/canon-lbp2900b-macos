@@ -340,6 +340,13 @@ def run(args):
     raster = data + data[4:] * (args.repeat-1)
     env = dict(os.environ, PPD=str(args.ppd.resolve()), PRINTER='test_LBP2900',
                DEVICE_URI='usb://Canon/LBP2900?serial=SIMULATED')
+    test_meter = getattr(args, 'meter_dir', None)
+    if test_meter:
+        import pwd
+        env.update(PRINTER='LBP2900B_USB', CPM_TEST_ROOT=str(test_meter.resolve()))
+        test_user = pwd.getpwuid(os.getuid()).pw_name
+    else:
+        test_user = 'test'
     check(args.ppd.is_file(), 'PPD missing')
     back, back_child = socket.socketpair()
     side, side_child = socket.socketpair()
@@ -348,7 +355,7 @@ def run(args):
         printer = Printer(back, args)
         fds = (back_child.fileno(), side_child.fileno())
         cmd = [sys.executable, '-c', LAUNCH, *map(str, fds), str(args.filter.resolve()),
-               '1', 'test', 'offline', '1', '']
+               '1', test_user, 'offline', '1', '']
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, pass_fds=fds, env=env) as proc:
             back_child.close()
@@ -387,6 +394,19 @@ def run(args):
                             printer.stdout(chunk)
                 code = proc.wait(timeout=2)
                 printer.verify(code, log.decode(errors='replace'), raster)
+                if test_meter:
+                    path = test_meter/str(os.getuid())/'1.cpm'
+                    if code == 0:
+                        fields = path.read_text().split()
+                        source = data[1800:]
+                        ones = [bin(n).count('1') for n in range(256)]
+                        dots = sum(map(ones.__getitem__,source))*args.repeat
+                        check(fields[:2] == ['CPM1','1'], 'wrong meter identity')
+                        check(list(map(int,fields[4:])) ==
+                              [args.repeat,dots,4958*7017*args.repeat,0], 'meter count differs from raster')
+                        print('PASS simulated job, exact dot count, no document data')
+                    else:
+                        check(not path.exists(), 'failed job wrote a meter record')
             except BaseException:
                 if proc.poll() is None:
                     proc.kill()
@@ -399,6 +419,7 @@ if __name__ == '__main__':
     parser.add_argument('raster', type=Path)
     parser.add_argument('ppd', type=Path)
     parser.add_argument('pages', type=int, nargs='?', default=1)
+    parser.add_argument('--meter-dir',type=Path,help='only with the CPM_TEST_METER build')
     parser.add_argument('--repeat', type=int, default=1)
     parser.add_argument('--counter', type=int, default=23)
     parser.add_argument('--model', default='LBP2900')

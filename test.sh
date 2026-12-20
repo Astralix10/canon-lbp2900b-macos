@@ -21,4 +21,11 @@ for fault in wrong-serial bad-raster truncated-raster bad-reply short-status wro
     python3 tests/simulate.py "$f" "$d/A4.raster" "$ppd" "--$fault"
 done
 python3 -B tests/frame.py "$f" "$d/A4.raster" "$ppd" "$d/frames.raster"
-echo "13 tests passed. Files in $d"
+mkdir -m 700 "$d/$(id -u)"
+xcrun clang -O2 -Wall -Wextra -Werror -DCPM_TEST_METER tests/meter.c src/meter.c -o "$d/verify-meter"
+CPM_TEST_ROOT="$d" "$d/verify-meter"
+grep -Eq '^CPM1 1029 [0-9]+ [0-9]+ 2 13 80 1$' "$d/$(id -u)/5.cpm"
+xcrun clang -O2 -Wall -Wextra -Werror -D_DARWIN_C_SOURCE -std=gnu99 -DCPM_TEST_METER src/*.c -lcups -o "$d/filter-meter"
+python3 tests/simulate.py "$d/filter-meter" "$d/A4.raster" "$ppd" --meter-dir "$d" --wrong-serial
+python3 tests/simulate.py "$d/filter-meter" "$d/A4.raster" "$ppd" 2 --repeat 2 --paper --meter-dir "$d"
+echo "16 tests passed. Files in $d"

@@ -2,7 +2,7 @@
 set -eu
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export LC_ALL=C
-dir=/Library/Printers/LBP2900BNative/1.0.2
+dir=/Library/Printers/LBP2900BNative/1.1.0
 q=LBP2900B_USB
 ppd="$dir/LBP29B.PPD"
 [ "$3" = / ] || exit 1
@@ -10,12 +10,32 @@ ppd="$dir/LBP29B.PPD"
 /usr/bin/codesign --verify --strict "$dir/rastertocapt"
 /usr/bin/cupstestppd -q "$ppd"
 /usr/bin/lpstat -r >/dev/null
+# Create a cache only for the local console user's jobs. The filter
+# owns the directory and files. The user inherits read access only.
+# An unattended install can still print without a signed-in user.
+owner=$(stat -f %Su /dev/console)
+uid=$(stat -f %u /dev/console)
+root="/Library/Application Support/CanonPrintMeter"
+if [ "$uid" -ge 500 ] && [ "$uid" -lt 2147483647 ] && [ "$(id -u "$owner")" = "$uid" ]; then
+    [ ! -L "$root" ] || exit 1
+    if [ ! -e "$root" ]; then mkdir -m 755 "$root"; fi
+    [ -d "$root" ] && [ "$(stat -f %u "$root")" = 0 ] || exit 1
+    target="$root/$uid"
+    [ ! -L "$target" ] || exit 1
+    if [ ! -e "$target" ]; then
+        mkdir -m 700 "$target"
+        chmod +a "user:$owner allow list,search,readattr,readsecurity" "$target"
+        chmod +a "user:$owner allow read,readattr,readsecurity,file_inherit,only_inherit" "$target"
+        chown _lp:_lp "$target"
+    fi
+    [ -d "$target" ] && [ "$(stat -f %u "$target")" = "$(id -u _lp)" ] || exit 1
+fi
 # Update only the PPD of this driver. Preserve the existing URI,
 # sharing settings, default destination and queue state.
 if lpstat -p "$q" >/dev/null 2>&1; then
     current="/etc/cups/ppd/$q.ppd"
     if grep -Fq "$dir/rastertocapt" "$current"; then exit 0; fi
-    if ! grep -Eq '^\*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1\.0\.[01]/rastertocapt"$' "$current"; then
+    if ! grep -Eq '^\*cupsFilter: "application/vnd.cups-raster 1 /Library/Printers/LBP2900BNative/1\.0\.[012]/rastertocapt"$' "$current"; then
         echo "Existing unrelated queue preserved." >&2
         exit 1
     fi

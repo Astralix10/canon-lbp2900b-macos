@@ -2,6 +2,10 @@ import Foundation
 import PrinterBridge
 
 public struct Spool {
+    public var driver = 0
+    public var faults = 0
+    public var queued = 0
+    public var version:String { driver == 110 ? "1.1.0" : driver == 102 ? "1.0.2" : "не определён" }
     public var jobs:[Ticket]=[]
     public var result = -1
     public var matches = false
@@ -9,7 +13,7 @@ public struct Spool {
     public var accepting = false
     public var usb = -1
     public var checked:Date?
-    public var ready:Bool { result==0 && matches && state != 5 && accepting && usb==1 }
+    public var ready:Bool { result==0 && matches && state != 5 && accepting && usb==1 && faults & 15 == 0 }
     public var pending:[Ticket] { jobs.filter(\.active) }
     public init() {}
     public var connection: String {
@@ -37,6 +41,7 @@ public struct Spool {
         if result == -2 { return "Очередь не найдена" }
         if result != 0 { return "CUPS недоступна" }
         if !matches { return "Проверьте драйвер" }
+        if let message = deviceMessages.first { return message }
         if state==5 { return "Очередь остановлена" }
         if !accepting { return "Приём приостановлен" }
         if state==4 { return "Печать" }
@@ -56,8 +61,17 @@ public struct Spool {
                            pages:Int(max(0,j.sheets,j.impressions)),eco:j.eco != 0))
             }
         }
-        s.result=Int(rc); s.jobs=list; s.state=Int(info.state); s.accepting=info.accepting==1
+        s.driver=Int(info.driver); s.faults=Int(info.faults); s.queued=Int(info.queued)
         s.usb=Int(info.usb); s.matches=info.matches==1; s.checked=Date()
+        if rc==0 && s.matches {
+            for i in list.indices where list[i].completed {
+                if let stat = MeterReport.read(for: list[i]) {
+                    list[i].meter=stat
+                    if list[i].pages == 0 { list[i].pages=stat.pages }
+                }
+            }
+        }
+        s.result=Int(rc); s.jobs=list; s.state=Int(info.state); s.accepting=info.accepting==1
         return s
     }
     public static func submit(_ document:Proof,copies:Int,test:Bool) throws -> Receipt {

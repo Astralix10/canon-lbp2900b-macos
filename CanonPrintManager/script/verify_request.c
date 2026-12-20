@@ -12,6 +12,7 @@ int main(void) {
         assert(!strcmp(str(r,"media"),"A4"));
         assert(!strcmp(str(r,"MediaType"),eco?"Heavy":"Plain"));
         assert(!strcmp(str(r,"captTonerSave"),eco?"True":"False"));
+        assert(!strcmp(str(r,"captManualDuplex"),"False"));
         assert(ippValidateAttributes(r));
         ippDelete(r);
     }

@@ -14,5 +14,5 @@ codesign --verify --strict "$root/rastertocapt"
 install -m 0644 LBP29B.PPD COPYING AUTHORS "$root/"
 cupstestppd -W filters -q "$root/LBP29B.PPD"
 for s in scripts/preinstall scripts/postinstall; do sh -n "$s"; done
-pkgbuild --root "$root" --install-location /Library/Printers/LBP2900BNative/1.0.2 --identifier local.lbp2900b.usb.arm64.v102 --version 1.0.2 --ownership recommended --scripts scripts "$out/LBP2900B-USB-1.0.2-arm64.pkg"
+pkgbuild --root "$root" --install-location /Library/Printers/LBP2900BNative/1.1.0 --identifier local.lbp2900b.usb.arm64.v110 --version 1.1.0 --ownership recommended --scripts scripts "$out/LBP2900B-USB-1.1.0-arm64.pkg"
 echo "$out"

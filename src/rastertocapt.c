@@ -22,6 +22,7 @@
 #include "printer.h"
 #include "paper.h"
 #include "a4-frame.h"
+#include "meter.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -35,6 +36,7 @@
 
 
 struct cached_page_s {
+    uint64_t dots, area;
 	struct page_dims_s dims;
 	struct band_list_s *bands;
 };
@@ -180,6 +182,7 @@ static void compress_page_data(struct printer_state_s *state,
 			}
 			memcpy(bandbuf + iline * dims->line_size + shiftb, linebuf + shiftl, csize);
 		}
+        page->dots += black_dots(bandbuf, (size_t)dims->line_size * nlines);
 		size = state->ops->compress_band(state, compbuf, compsize, bandbuf, dims->line_size, nlines);
 		new_band = calloc(1, sizeof_struct_band_list_s(size));
 		if (! new_band)
@@ -267,7 +270,8 @@ static void do_print(int fd)
 
 			state->ipage += 1;
 
-			uint8_t *a4 = prepare_a4_frame(raster, &header);
+			cached_page->area = (uint64_t)header.cupsWidth * header.cupsHeight;
+            uint8_t *a4 = prepare_a4_frame(raster, &header);
             page_set_dims(&cached_page->dims, &header);
 
 			ops->page_setup(state, &cached_page->dims,
@@ -325,6 +329,8 @@ static void do_print(int fd)
 			}
 		}
 
+        /* Count a confirmed page once, even if its cached bands were retried. */
+        meter_add(cached_page->dots, cached_page->area, cached_page->dims.toner_save);
         free_cached_page(cached_page);
         cached_page = NULL;
 
@@ -372,7 +378,10 @@ int main(int argc, char *argv[])
 	}
 
 	fprintf(stderr, "DEBUG: CAPT: rastertocapt started\n");
+    meter_begin(argv[1], argv[2]);
 	do_print(fd);
+    check_cancelled();
+    meter_finish();
 	fprintf(stderr, "DEBUG: CAPT: rastertocapt finished\n");
 
 	if (argc == 7)

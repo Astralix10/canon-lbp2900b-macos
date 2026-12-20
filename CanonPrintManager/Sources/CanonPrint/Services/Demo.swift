@@ -23,7 +23,16 @@ import PrintCore
             m.loadSample()
             for _ in 0..<90 where m.rendering { await pause(180) }
             await pause(); shot("proof")
-            for (p,name) in [(SectionID.supply,"ink"),(.log,"history"),(.charts,"stats"),(.settings,"settings")] {
+            m.profile.saving=28; m.profile.cleanScan=true
+            await pause()
+            for _ in 0..<90 where m.rendering {await pause(180)}
+            await pause();shot("tone")
+            m.profile=m.book.profiles[0]
+            m.openCheck(.duplex)
+            await pause()
+            for _ in 0..<90 where m.rendering {await pause(180)}
+            await pause();shot("duplex")
+            for (p,name) in [(SectionID.supply,"ink"),(.log,"history"),(.charts,"stats"),(.settings,"settings"),(.materials,"paper"),(.health,"health")] {
                 m.page=p; await pause(); shot(name)
             }
             window.setContentSize(NSSize(width:965,height:655))
